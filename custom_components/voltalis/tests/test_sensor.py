@@ -1,6 +1,7 @@
 """E2E tests for the Voltalis sensor platform."""
 
 from collections.abc import AsyncGenerator
+from datetime import time
 
 import pytest
 from homeassistant.const import (
@@ -13,6 +14,9 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 
 from custom_components.voltalis.apps.home_assistant.tests.home_assistant_fixture import HomeAssistantFixture
+from custom_components.voltalis.lib.domain.devices_management.consumptions.device_consumption import (
+    DeviceConsumption,
+)
 from custom_components.voltalis.lib.domain.devices_management.health.device_health import DeviceHealthStatusEnum
 from custom_components.voltalis.lib.domain.energy_contracts.energy_contract_current_mode_enum import (
     EnergyContractCurrentModeEnum,
@@ -210,6 +214,35 @@ async def test_energy_contract_daily_consumption_peak_offpeak_consistency(fixtur
     assert peak >= 0
     assert off_peak >= 0
     assert peak + off_peak == pytest.approx(total)
+
+
+@pytest.mark.e2e
+async def test_energy_contract_daily_consumption_sums_all_records_including_peak(
+    fixture: HomeAssistantFixture,
+) -> None:
+    """Test that total daily consumption includes both peak and off-peak records."""
+
+    coordinator = fixture.get_home_assistant_voltalis_module().device_daily_consumption_coordinator
+    coordinator.async_set_updated_data(
+        {
+            1: DeviceConsumption(
+                daily_consumption=150.0,
+                daily_consumption_records=[
+                    (time(10, 0), 100.0),  # peak (08:00-20:00)
+                    (time(22, 0), 50.0),  # off-peak (20:00-06:00)
+                ],
+            )
+        }
+    )
+    await fixture.hass.async_block_till_done(True)
+
+    total = float(fixture.get_entity_state("sensor.contract_1_3_kva_peak_offpeak_daily_consumption").state)
+    peak = float(fixture.get_entity_state("sensor.contract_1_3_kva_peak_offpeak_daily_consumption_peak").state)
+    off_peak = float(fixture.get_entity_state("sensor.contract_1_3_kva_peak_offpeak_daily_consumption_off_peak").state)
+
+    assert peak == pytest.approx(100.0)
+    assert off_peak == pytest.approx(50.0)
+    assert total == pytest.approx(150.0)
 
 
 @pytest.mark.e2e

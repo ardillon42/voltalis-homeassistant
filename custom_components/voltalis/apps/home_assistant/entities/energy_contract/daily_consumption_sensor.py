@@ -1,3 +1,4 @@
+from datetime import time
 from typing import Literal
 
 from homeassistant.components.sensor import (
@@ -7,7 +8,6 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import UnitOfEnergy
 from homeassistant.core import callback
-from propcache.api import cached_property
 
 from custom_components.voltalis.apps.home_assistant.entities.base_entities.voltalis_energy_contract_entity import (
     VoltalisEnergyContractEntity,
@@ -15,10 +15,11 @@ from custom_components.voltalis.apps.home_assistant.entities.base_entities.volta
 from custom_components.voltalis.apps.home_assistant.entities.config_entry_data import VoltalisConfigEntry
 from custom_components.voltalis.lib.domain.energy_contracts.energy_contract import EnergyContract
 from custom_components.voltalis.lib.domain.helpers.is_in_time_range import is_in_time_range
+from custom_components.voltalis.lib.domain.shared.range_model import RangeModel
 
 
 class VoltalisEnergyContractDailyConsumptionSensor(VoltalisEnergyContractEntity, SensorEntity):  # pyright: ignore[reportIncompatibleVariableOverride]
-    """Sensor entity to represent near real-time consumption for a Voltalis energy contract."""
+    """Sensor entity to represent daily consumption for a Voltalis energy contract."""
 
     _attr_device_class = SensorDeviceClass.ENERGY
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
@@ -35,12 +36,18 @@ class VoltalisEnergyContractDailyConsumptionSensor(VoltalisEnergyContractEntity,
         self._attr_translation_key = "daily_consumption_" + sensor_type if sensor_type else "daily_consumption"
         self._unique_id_suffix = "daily_consumption_" + sensor_type if sensor_type else "daily_consumption"
         super().__init__(
-            entry, energy_contract, entry.runtime_data.voltalis_home_assistant_module.live_consumption_coordinator
+            entry,
+            energy_contract,
+            entry.runtime_data.voltalis_home_assistant_module.device_daily_consumption_coordinator,
         )
 
-        self.__sensor_type_hours = (
-            energy_contract.peak_hours if sensor_type == "peak" else energy_contract.offpeak_hours
-        )
+        self.__sensor_type_hours: list[RangeModel[time]] | None
+        if sensor_type == "peak":
+            self.__sensor_type_hours = energy_contract.peak_hours
+        elif sensor_type == "offpeak":
+            self.__sensor_type_hours = energy_contract.offpeak_hours
+        else:
+            self.__sensor_type_hours = None
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -52,8 +59,9 @@ class VoltalisEnergyContractDailyConsumptionSensor(VoltalisEnergyContractEntity,
             [
                 consumption
                 for device_data in devices_data.values()
-                for (time, consumption) in device_data.daily_consumption_records
-                if any(is_in_time_range(time_range, time) for time_range in self.__sensor_type_hours)
+                for (record_time, consumption) in device_data.daily_consumption_records
+                if self.__sensor_type_hours is None
+                or any(is_in_time_range(time_range, record_time) for time_range in self.__sensor_type_hours)
             ],
             0.0,
         )
@@ -66,13 +74,10 @@ class VoltalisEnergyContractDailyConsumptionSensor(VoltalisEnergyContractEntity,
     # ------------------------------------------------------------------
     # Availability handling override
     # ------------------------------------------------------------------
-    @cached_property
-    def available(self) -> bool:  # pyright: ignore[reportIncompatibleMethodOverride]
+    @property
+    def available(self) -> bool:
         """Return if the entity is available."""
-        data = self.coordinator.data.get(0)
-        if data is None:
-            return False
-        return self.coordinator.last_update_success and self._is_available_from_data(data)
+        return self.coordinator.last_update_success and self.coordinator.data is not None
 
     def _is_available_from_data(self, data: float) -> bool:
         return True
