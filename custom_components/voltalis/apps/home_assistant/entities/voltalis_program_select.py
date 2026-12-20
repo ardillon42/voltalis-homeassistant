@@ -26,6 +26,7 @@ class VoltalisProgramSelect(VoltalisBaseEntity, SelectEntity):
         # Unique id for Home Assistant
         self._attr_unique_id = f"programs_{self._unique_id_suffix}"
         self.unique_id = self._attr_unique_id
+        self.__last_multiple_enabled_ids: tuple[int, ...] | None = None
 
     @property
     def unique_internal_name(self) -> str:
@@ -87,9 +88,15 @@ class VoltalisProgramSelect(VoltalisBaseEntity, SelectEntity):
         enabled_programs = [program for program in self.__programs.values() if program and program.enabled]
         if len(enabled_programs) > 0:
             if len(enabled_programs) > 1:
-                self._voltalis_module.logger.warning("More than one program is enabled (%s)", enabled_programs)
+                enabled_ids = tuple(sorted(program.id for program in enabled_programs))
+                if self.__last_multiple_enabled_ids != enabled_ids:
+                    self._voltalis_module.logger.warning("More than one program is enabled (%s)", enabled_programs)
+                    self.__last_multiple_enabled_ids = enabled_ids
+            else:
+                self.__last_multiple_enabled_ids = None
             self._attr_current_option = enabled_programs[0].name
         else:
+            self.__last_multiple_enabled_ids = None
             self._attr_current_option = self.__none_program_option
         self.async_write_ha_state()
 
