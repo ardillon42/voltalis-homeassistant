@@ -34,6 +34,7 @@ class VoltalisLiveConsumptionCoordinator(BaseVoltalisCoordinator[dict[int, LiveC
             self.__scheduled_update,
             # Update every 10 minutes (HH:00, HH:10, HH:20, HH:30, HH:40, HH:50)
             minute=[0, 10, 20, 30, 40, 50],
+            second=0,
         )
 
     def stop_time_tracking(self) -> None:
