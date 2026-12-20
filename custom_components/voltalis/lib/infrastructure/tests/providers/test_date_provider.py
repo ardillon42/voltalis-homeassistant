@@ -1,6 +1,6 @@
 import time
 from collections.abc import Generator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from typing import TypeAlias
 
 import pytest
@@ -61,6 +61,20 @@ def test_get_now_with_timezone(fixture: "DateProviderFixture") -> None:
     expected_result = now.astimezone(UTC)
     assert type(result) is type(expected_result)
     assert (expected_result - result).total_seconds() < 1
+
+
+@pytest.mark.unit
+def test_date_provider_real_with_default_timezone() -> None:
+    """Test DateProviderReal returns naive local time in configured default timezone."""
+
+    tz = timezone(timedelta(hours=2))
+    provider = DateProviderReal(default_tz=tz)
+
+    expected = datetime.now(tz).replace(tzinfo=None, microsecond=0)
+    result = provider.get_now()
+
+    assert result.tzinfo is None
+    assert abs((expected - result).total_seconds()) < 2
 
 
 class DateProviderFixture(BaseFixture):

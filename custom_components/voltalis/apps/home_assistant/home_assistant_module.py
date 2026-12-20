@@ -5,6 +5,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry, entity_registry
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.util import dt as dt_util
 from pydantic import SecretStr
 
 from custom_components.voltalis.apps.home_assistant.coordinators.base import BaseVoltalisCoordinator
@@ -94,7 +95,9 @@ class VoltalisHomeAssistantModule(VoltalisModule):
 
         super().__init__(
             # Providers
-            date_provider=DateProviderReal(),
+            date_provider=DateProviderReal(
+                default_tz=dt_util.get_time_zone(hass.config.time_zone) or dt_util.get_default_time_zone()
+            ),
             logger=logger,
             voltalis_provider=VoltalisProviderVoltalisApi(http_client=self._voltalis_client),
             config=VoltalisModuleConfig(
