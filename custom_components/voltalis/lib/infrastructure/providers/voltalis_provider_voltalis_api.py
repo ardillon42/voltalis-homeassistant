@@ -152,12 +152,13 @@ class VoltalisProviderVoltalisApi(VoltalisProvider):
         devices_consumptions = {
             device_id: [
                 (
-                    # We remove 1 hour because Voltalis return the consumption for the previous hour
-                    consumption_record.step_timestamp_on_site - timedelta(hours=1),
+                    adjusted_timestamp,
                     consumption_record.total_consumption_in_wh,
                 )
                 for consumption_record in device_consumptions
-                if consumption_record.step_timestamp_on_site.date() == target_date
+                # We remove 1 hour because Voltalis returns the consumption for the previous hour
+                if (adjusted_timestamp := consumption_record.step_timestamp_on_site - timedelta(hours=1)).date()
+                == target_date
             ]
             for device_id, device_consumptions in parsed_consumption.per_appliance.items()
         }

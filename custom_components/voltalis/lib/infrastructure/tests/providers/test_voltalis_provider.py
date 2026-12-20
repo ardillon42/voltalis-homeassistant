@@ -200,6 +200,46 @@ async def test_get_devices_consumptions_no_match(fixture: "VoltalisProviderFixtu
 
 
 @pytest.mark.integration
+async def test_api_provider_filters_daily_consumptions_after_hour_shift(
+    fixture: "VoltalisProviderFixture",
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ensure midnight boundary records are filtered using the shifted timestamp."""
+
+    provider = _require_api_provider(fixture)
+    target_date = date(2024, 11, 24)
+
+    async def send_request_with_midnight_boundaries(**kwargs: object) -> HttpClientResponse[object]:
+        return HttpClientResponse(
+            data={
+                "perAppliance": {
+                    "1": [
+                        # Represents 2024-11-23 23:00 after -1h shift -> excluded
+                        {"stepTimestampOnSite": "2024-11-24T00:00:00", "totalConsumptionInWh": 10.0},
+                        # Represents 2024-11-24 00:00 after -1h shift -> included
+                        {"stepTimestampOnSite": "2024-11-24T01:00:00", "totalConsumptionInWh": 20.0},
+                        # Represents 2024-11-24 23:00 after -1h shift -> included
+                        {"stepTimestampOnSite": "2024-11-25T00:00:00", "totalConsumptionInWh": 30.0},
+                    ]
+                }
+            },
+            status=200,
+            url=str(kwargs.get("url", "")),
+        )
+
+    monkeypatch.setattr(provider._client, "send_request", send_request_with_midnight_boundaries)
+
+    result = await provider.get_devices_daily_consumptions(target_date)
+
+    assert result == {
+        1: [
+            (datetime(2024, 11, 24, 0, 0, 0), 20.0),
+            (datetime(2024, 11, 24, 23, 0, 0), 30.0),
+        ]
+    }
+
+
+@pytest.mark.integration
 async def test_get_manual_settings(fixture: "VoltalisProviderFixture") -> None:
     """Test get_manual_settings method."""
 
